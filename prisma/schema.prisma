@@ -1,0 +1,98 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  scans     Scan[]
+  apiKeys   ApiKey[]
+}
+
+model Scan {
+  id          String      @id @default(cuid())
+  scanType    ScanType
+  input       String      // File path, URL, or hash
+  status      ScanStatus  @default(PENDING)
+  userId      String?
+  shareToken  String?     @unique // For public sharing
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  // Relations
+  user        User?       @relation(fields: [userId], references: [id])
+  results     ScanResult[]
+  report      Report?
+}
+
+model ScanResult {
+  id          String   @id @default(cuid())
+  scanId      String
+  engine      String   // ClamAV, VirusTotal, PhishTank, etc.
+  result      String   // CLEAN, MALICIOUS, SUSPICIOUS, ERROR
+  threatName  String?  // Name of the threat if detected
+  details     String?  // Additional details about the scan
+  scanTime    DateTime @default(now())
+  
+  // Relations
+  scan        Scan     @relation(fields: [scanId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  scanId      String   @unique
+  title       String?
+  summary     String?
+  isPublic    Boolean  @default(false)
+  viewCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  scan        Scan     @relation(fields: [scanId], references: [id], onDelete: Cascade)
+}
+
+model ApiKey {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  userId      String
+  name        String
+  permissions String   // JSON string: ["scan:file", "scan:url", "scan:hash"]
+  rateLimit   Int      @default(100) // Requests per hour
+  lastUsed    DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime?
+  
+  // Relations
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum ScanType {
+  FILE
+  URL
+  HASH
+}
+
+enum ScanStatus {
+  PENDING
+  SCANNING
+  COMPLETED
+  FAILED
+}
